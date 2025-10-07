@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Whiteboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #f4f7fa; --container-bg: #ffffff; --toolbar-bg: #fdfdfd;
+            --text-color: #2d3748; --text-color-light: #718096; --border-color: #e2e8f0;
+            --button-bg: #ffffff; --button-border: #cbd5e0; --button-hover-bg: #f7fafc;
+            --button-hover-border: #a0aec0; --button-active-bg: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --button-active-border: #667eea; --button-active-color: #ffffff; --canvas-bg: #ffffff;
+            --input-bg: #ffffff; --shadow-color: rgba(0, 0, 0, 0.05); --gradient-start: #667eea;
+            --gradient-end: #764ba2;
+        }
+        body.dark-mode {
+            --bg-color: #1a202c; --container-bg: #2d3748; --toolbar-bg: #283141;
+            --text-color: #e2e8f0; --text-color-light: #a0aec0; --border-color: #4a5568;
+            --button-bg: #4a5568; --button-border: #718096; --button-hover-bg: #2d3748;
+            --button-hover-border: #a0aec0; --button-active-bg: linear-gradient(135deg, #5a67d8 0%, #805ad5 100%);
+            --button-active-border: #5a67d8; --button-active-color: #ffffff; --canvas-bg: #1A202C;
+            --input-bg: #4a5568; --shadow-color: rgba(0, 0, 0, 0.2); --gradient-start: #5a67d8;
+            --gradient-end: #805ad5;
+        }
+        body {
+            font-family: 'Inter', sans-serif; background-image: linear-gradient(120deg, var(--bg-color) 0%, #eef2f7 100%);
+            color: var(--text-color); margin: 0; padding: 20px; display: flex;
+            justify-content: center; align-items: flex-start; min-height: 100vh;
+            box-sizing: border-box; transition: background-color 0.3s, color 0.3s;
+        }
+        body.dark-mode { background-image: linear-gradient(120deg, var(--bg-color) 0%, #2d3748 100%); }
+        .app-wrapper { display: flex; gap: 20px; width: 100%; max-width: 1400px; align-items: flex-start; }
+        .whiteboard-container {
+            flex-grow: 1; background-color: var(--container-bg); border-radius: 16px;
+            box-shadow: 0 20px 40px var(--shadow-color); border: 1px solid var(--border-color);
+            overflow: hidden; display: flex; flex-direction: column; transition: all 0.3s ease;
+        }
+        .toolbar {
+            padding: 12px 20px; background-color: var(--toolbar-bg); border-bottom: 1px solid var(--border-color);
+            display: flex; flex-wrap: wrap; align-items: center; gap: 15px;
+            transition: background-color 0.3s, border-bottom-color 0.3s;
+        }
+        .tool-group { display: flex; align-items: center; gap: 10px; border-right: 1px solid var(--border-color); padding-right: 15px; }
+        .tool-group:last-child { border-right: none; padding-right: 0; }
+        .tool-group label { font-size: 14px; font-weight: 500; color: var(--text-color-light); }
+        .tool-button, .action-button, select {
+            padding: 8px 12px; font-size: 14px; font-weight: 500; border: 1px solid var(--button-border);
+            border-radius: 8px; background-color: var(--button-bg); color: var(--text-color);
+            cursor: pointer; transition: all 0.2s ease-in-out; display: flex; align-items: center; gap: 6px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        select { background-color: var(--input-bg); }
+        .tool-button:disabled, .action-button:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; transform: none; }
+        .tool-button:hover:not(:disabled), .action-button:hover:not(:disabled), select:hover { background-color: var(--button-hover-bg); border-color: var(--button-hover-border); transform: translateY(-1px); box-shadow: 0 4px 8px rgba(0,0,0,0.07); }
+        .tool-button.active {
+            background: var(--button-active-bg); color: var(--button-active-color); border-color: var(--button-active-border);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4); transform: translateY(-2px);
+        }
+        input[type="color"] { -webkit-appearance: none; width: 36px; height: 36px; border: none; padding: 0; border-radius: 50%; cursor: pointer; overflow: hidden; transition: transform 0.2s; }
+        input[type="color"]:hover { transform: scale(1.1); }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: 2px solid var(--border-color); border-radius: 50%; }
+        input[type="range"] { cursor: pointer; width: 100px; }
+        #theme-toggle svg { display: none; }
+        body:not(.dark-mode) #theme-icon-light { display: block; }
+        body.dark-mode #theme-icon-dark { display: block; }
+
+        @keyframes glow { 0% { box-shadow: 0 0 2px var(--gradient-start); } 50% { box-shadow: 0 0 10px var(--gradient-end); } 100% { box-shadow: 0 0 2px var(--gradient-start); } }
+        #stroke-preview.glow { animation: glow 1s ease-in-out; }
+        
+        .canvas-wrapper { position: relative; }
+        canvas { display: block; background-color: var(--canvas-bg); transition: background-color 0.3s; touch-action: none; }
+        canvas.cursor-pencil { cursor: url("data:image/svg+xml;utf8,<svg width='24' height='24' viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'><path d='M2.5 13.5L12.5 3.5L10.5 1.5L0.5 11.5V15.5H4.5L2.5 13.5Z' fill='%23FFC107'/><path d='M11.2071 0.792893C11.5976 0.402369 12.2308 0.402369 12.6213 0.792893L14.7071 2.87868C15.0976 3.2692 15.0976 3.90237 14.7071 4.29289L13.5 5.5L10.5 2.5L11.2071 0.792893Z' fill='%239E9E9E'/><path d='M12.5 3.5L10.5 1.5L0.5 11.5L2.5 13.5L12.5 3.5Z' fill='%23FFECB3'/><path d='M0.5 15.5H4.5L2.5 13.5L0.5 11.5V15.5Z' fill='%23FFA000'/></svg>") 4 18, auto; }
+        canvas.cursor-ink-pen { cursor: url("data:image/svg+xml;utf8,<svg width='24' height='24' viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'><path d='M14.2929 1.29289C14.6834 0.902369 15.3166 0.902369 15.7071 1.29289L15.7071 1.29289C16.0976 1.68342 16.0976 2.31658 15.7071 2.70711L7 11.4142L4.5 12L5 9.5L14.2929 1.29289Z' fill='%2342A5F5'/><path d='M4.5 12L2 14.5L1.5 14L4 11.5L4.5 12Z' fill='%23FFC107'/><path d='M7 11.4142L5 9.5L14.2929 1.29289C13.9024 0.902369 13.2692 0.902369 12.8787 1.29289L7 7.17157L7 11.4142Z' fill='%231E88E5'/></svg>") 4 18, auto; }
+        canvas.cursor-eraser { cursor: url("data:image/svg+xml;utf8,<svg width='24' height='24' viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'><path d='M1 10L6 15H15V6L10 1H1L1 10Z' fill='%23EF5350'/><path d='M10 1L1 10L6 15L11 10L10 1Z' fill='%23E57373'/></svg>") 4 4, auto; }
+        canvas.cursor-rectangle, canvas.cursor-circle, canvas.cursor-line { cursor: crosshair; }
+        
+        #layers-panel {
+            width: 250px; flex-shrink: 0; background-color: var(--container-bg); border-radius: 16px;
+            box-shadow: 0 20px 40px var(--shadow-color); border: 1px solid var(--border-color);
+            padding: 15px; display: flex; flex-direction: column; gap: 10px; transition: all 0.3s ease;
+        }
+        #layers-panel h3 { margin: 0 0 10px 0; font-size: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;}
+        #layers-list { list-style: none; margin: 0; padding: 0; flex-grow: 1; overflow-y: auto; }
+        .layer-item { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; cursor: pointer; transition: background-color 0.2s, transform 0.2s; }
+        .layer-item:hover { background-color: var(--button-hover-bg); transform: translateX(3px); }
+        .layer-item.active { background: var(--button-active-bg); color: var(--button-active-color); }
+        .layer-name { flex-grow: 1; font-weight: 500;}
+        .layer-visibility, .delete-layer-btn { background: none; border: none; padding: 4px; cursor: pointer; color: var(--text-color-light); transition: color 0.2s; }
+        .layer-item.active .layer-visibility, .layer-item.active .delete-layer-btn { color: var(--button-active-color); }
+        .layer-visibility:hover, .delete-layer-btn:hover { color: var(--gradient-start); }
+        .layer-item.active .layer-visibility:hover, .layer-item.active .delete-layer-btn:hover { color: rgba(255,255,255,0.8); }
+        #layers-controls { display: flex; gap: 10px; border-top: 1px solid var(--border-color); padding-top: 10px; }
+        #add-layer-btn { width: 100%; }
+        
+        /* Modal Styles */
+        .hidden { display: none !important; }
+        .modal-backdrop { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); z-index: 1000; display: flex; justify-content: center; align-items: center; opacity: 0; transition: opacity 0.3s ease; pointer-events: none; }
+        .modal-backdrop.visible { opacity: 1; pointer-events: auto; }
+        .modal { background-color: var(--container-bg); padding: 25px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); width: 90%; max-width: 400px; transform: scale(0.95); transition: transform 0.3s ease; }
+        .modal-backdrop.visible .modal { transform: scale(1); }
+        .modal h3 { margin: 0 0 10px; font-size: 18px; color: var(--text-color); }
+        .modal p { margin: 0 0 20px; color: var(--text-color-light); }
+        .modal-input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border-color); background-color: var(--input-bg); color: var(--text-color); box-sizing: border-box; margin-bottom: 20px; }
+        .modal-buttons { display: flex; justify-content: flex-end; gap: 10px; }
+        #modal-confirm.danger { background: var(--button-active-bg); color: var(--button-active-color); }
+
+        /* --- RESPONSIVENESS --- */
+        @media (max-width: 1200px) { .app-wrapper { flex-direction: column; width: 100%; } #layers-panel { width: 100%; box-sizing: border-box; order: 3; } .whiteboard-container { width: 100%; } }
+        @media (max-width: 768px) {
+            body { padding: 10px; }
+            .toolbar { padding: 10px; justify-content: center; }
+            .tool-group { border: none; padding-right: 0; padding-bottom: 10px; }
+            .tool-group:last-child { padding-bottom: 0; }
+            .tool-group label { display: none; }
+        }
+        @media (max-width: 480px) {
+            body { padding: 5px; }
+            #stroke-preview { width: 40px; height: 40px; }
+            input[type="range"] { width: 70px; }
+            .tool-button, .action-button, select { padding: 8px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-wrapper">
+        <div class="whiteboard-container">
+            <div class="toolbar">
+                 <div class="tool-group">
+                    <label>Board:</label>
+                    <select id="board-switcher"></select>
+                    <button id="new-board-btn" class="action-button" title="New Board">+</button>
+                    <button id="delete-board-btn" class="action-button" title="Delete Board">-</button>
+                </div>
+                <div class="tool-group">
+                    <label>Tools:</label>
+                    <button id="pencil-tool" class="tool-button active" title="Pencil (P)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2.5 13.5L12.5 3.5L10.5 1.5L0.5 11.5V15.5H4.5L2.5 13.5Z" fill="#FFC107"/><path d="M11.2071 0.792893C11.5976 0.402369 12.2308 0.402369 12.6213 0.792893L14.7071 2.87868C15.0976 3.2692 15.0976 3.90237 14.7071 4.29289L13.5 5.5L10.5 2.5L11.2071 0.792893Z" fill="#9E9E9E"/><path d="M12.5 3.5L10.5 1.5L0.5 11.5L2.5 13.5L12.5 3.5Z" fill="#FFECB3"/><path d="M0.5 15.5H4.5L2.5 13.5L0.5 11.5V15.5Z" fill="#FFA000"/></svg></button>
+                    <button id="ink-pen-tool" class="tool-button" title="Ink Pen (I)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M14.2929 1.29289C14.6834 0.902369 15.3166 0.902369 15.7071 1.29289L15.7071 1.29289C16.0976 1.68342 16.0976 2.31658 15.7071 2.70711L7 11.4142L4.5 12L5 9.5L14.2929 1.29289Z" fill="#42A5F5"/><path d="M4.5 12L2 14.5L1.5 14L4 11.5L4.5 12Z" fill="#FFC107"/><path d="M7 11.4142L5 9.5L14.2929 1.29289C13.9024 0.902369 13.2692 0.902369 12.8787 1.29289L7 7.17157L7 11.4142Z" fill="#1E88E5"/></svg></button>
+                    <button id="eraser-tool" class="tool-button" title="Eraser (E)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 10L6 15H15V6L10 1H1L1 10Z" fill="#EF5350"/><path d="M10 1L1 10L6 15L11 10L10 1Z" fill="#E57373"/></svg></button>
+                    <button id="rectangle-tool" class="tool-button" title="Rectangle (R)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="2" y="4" width="12" height="8" rx="1" fill="#42A5F5"/><path d="M2 5C2 4.44772 2.44772 4 3 4H13C13.5523 4 14 4.44772 14 5V6H2V5Z" fill="#64B5F6"/></svg></button>
+                    <button id="circle-tool" class="tool-button" title="Circle (C)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="6" fill="#EF5350"/><path d="M8 2C11.3137 2 14 4.68629 14 8C14 8.93335 13.7832 9.80873 13.3918 10.583C12.3533 9.42375 10.3025 8.5 8 8.5C5.69755 8.5 3.64672 9.42375 2.60821 10.583C2.2168 9.80873 2 8.93335 2 8C2 4.68629 4.68629 2 8 2Z" fill="#E57373"/></svg></button>
+                    <button id="line-tool" class="tool-button" title="Line (L)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="1.5" y="7" width="13" height="2" rx="1" fill="#66BB6A"/></svg></button>
+                </div>
+                <div class="tool-group">
+                    <label>Actions:</label>
+                    <button id="undo-btn" class="action-button" title="Undo (Ctrl+Z)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466"/></svg></button>
+                    <button id="redo-btn" class="action-button" title="Redo (Ctrl+Y)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966a.25.25 0 0 1 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/></svg></button>
+                    <button id="clear-layer-btn" class="action-button" title="Clear Layer">Clear</button>
+                    <button id="export-png" class="action-button" title="Export as PNG"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg> Export</button>
+                </div>
+                <div class="tool-group">
+                    <label>Color:</label>
+                    <input type="color" id="stroke-color" value="#000000">
+                </div>
+                <div class="tool-group">
+                    <label>Size:</label>
+                    <input type="range" id="stroke-width" min="1" max="50" value="5">
+                    <div id="stroke-preview" style="width: 50px; height: 50px; border: 1px solid var(--border-color); border-radius: 6px; display: flex; justify-content: center; align-items: center; transition: all 0.2s ease;">
+                        <div id="stroke-dot" style="width: 5px; height: 5px; border-radius: 50%; background-color: rgb(0, 0, 0); transition: all 0.2s ease;"></div>
+                    </div>
+                </div>
+                <div class="tool-group">
+                    <button id="theme-toggle" class="action-button" title="Toggle Theme">
+                        <svg id="theme-icon-light" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M8 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0m0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13m8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5M3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8m10.657-5.657a.5.5 0 0 1 0 .707l-1.414 1.415a.5.5 0 1 1-.707-.708l1.414-1.414a.5.5 0 0 1 .707 0m-9.193 9.193a.5.5 0 0 1 0 .707L3.05 13.657a.5.5 0 0 1-.707-.707l1.414-1.414a.5.5 0 0 1 .707 0m9.193 2.121a.5.5 0 0 1-.707 0l-1.414-1.414a.5.5 0 0 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .707M4.464 4.465a.5.5 0 0 1-.707 0L2.343 3.05a.5.5 0 1 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .708"/></svg>
+                        <svg id="theme-icon-dark" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M6 .278a.768.768 0 0 1 .08.858 7.208 7.208 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277.527 0 1.04-.055 1.533-.16a.787.787 0 0 1 .81.316.733.733 0 0 1-.031.893A8.349 8.349 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.752.752 0 0 1 6 .278"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="canvas-wrapper">
+                <canvas id="whiteboard-canvas"></canvas>
+            </div>
+        </div>
+
+        <div id="layers-panel">
+            <h3>Layers</h3>
+            <ul id="layers-list"></ul>
+            <div id="layers-controls">
+                <button id="add-layer-btn" class="action-button">Add Layer</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Custom Modal -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+        <div id="modal" class="modal">
+            <h3 id="modal-title"></h3>
+            <p id="modal-text"></p>
+            <input type="text" id="modal-input" class="modal-input hidden" />
+            <div class="modal-buttons">
+                <button id="modal-cancel" class="action-button">Cancel</button>
+                <button id="modal-confirm" class="action-button">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ---------------------------------------------------------------------------------
+         * Personal Whiteboard Application
+         * ---------------------------------------------------------------------------------
+         * This script powers a multi-layer whiteboard application.
+         *
+         * ARCHITECTURE:
+         * - Component-Based: The app is divided into classes, each managing a specific
+         * part of the UI or logic (e.g., Toolbar, Canvas, Layers, Modals).
+         * - Event-Driven: Components are decoupled. They communicate by emitting and
+         * listening for events using the `EventEmitter` class. For example, when you
+         * click a tool in the `Toolbar`, it emits a 'tool:change' event, which the
+         * `App` class listens for and then tells the `WhiteboardCanvas` to change its tool.
+         * - State Management: The `LayerManager` is the single source of truth for all
+         * drawing data, including board/layer structure and undo/redo history.
+         * - High-Performance Canvas: A multi-buffer (multi-canvas) technique is used
+         * for smooth, real-time drawing without lag.
+         * ---------------------------------------------------------------------------------
+         */
+
+        // --- UTILITY CLASSES ---
+
+        /**
+         * A simple event system (also known as Publish/Subscribe or Pub/Sub).
+         * It allows different parts of the code to communicate without being directly
+         * linked. One part `emits` an event, and other parts can `on` (listen for) it.
+         */
+        class EventEmitter {
+            constructor() { this.events = {}; }
+            
+            /**
+             * Subscribes a function to an event.
+             * @param {string} eventName - The name of the event to listen for.
+             * @param {Function} listener - The function to call when the event happens.
+             */
+            on(eventName, listener) {
+                if (!this.events[eventName]) this.events[eventName] = [];
+                this.events[eventName].push(listener);
+            }
+
+            /**
+             * Triggers an event, calling all subscribed functions.
+             * @param {string} eventName - The name of the event to trigger.
+             * @param {...any} args - Any arguments to pass to the listeners.
+             */
+            emit(eventName, ...args) {
+                if (this.events[eventName]) {
+                    this.events[eventName].forEach(listener => listener(...args));
+                }
+            }
+        }
+
+        /**
+         * A helper class to interact with the browser's localStorage.
+         * This centralizes saving and loading, making it easy to manage. It automatically
+         * handles converting JavaScript objects to JSON strings and back.
+         */
+        class Storage {
+            /**
+             * Retrieves an item from localStorage.
+             * @param {string} key - The key of the item to get.
+             * @returns {any | null} The retrieved data, or null if not found.
+             */
+            get(key) { try { const i = localStorage.getItem(key); return i ? JSON.parse(i) : null; } catch (e) { return localStorage.getItem(key); } }
+            
+            /**
+             * Saves an item to localStorage.
+             * @param {string} key - The key to save the item under.
+             * @param {any} value - The data to save.
+             */
+            set(key, value) { localStorage.setItem(key, typeof value === 'object' ? JSON.stringify(value) : value); }
+        }
+
+        // --- UI & STATE MANAGEMENT CLASSES ---
+
+        /**
+         * Manages the beautiful, non-blocking modal dialogs for prompts and confirmations.
+         * It uses Promises to handle user input, which makes the code that uses it
+         * much cleaner and easier to read (e.g., `if (await modal.confirm(...))`).
+         */
+        class Modal {
+            constructor() {
+                this.backdrop = document.getElementById('modal-backdrop');
+                this.confirmBtn = document.getElementById('modal-confirm');
+                this.cancelBtn = document.getElementById('modal-cancel');
+                this.title = document.getElementById('modal-title');
+                this.text = document.getElementById('modal-text');
+                this.input = document.getElementById('modal-input');
+                this.resolve = null;
+            }
+
+            /**
+             * The core private method to configure and show a modal.
+             * @param {object} config - Configuration for the modal.
+             * @returns {Promise<string|boolean|null>} A promise that resolves with the user's input or action.
+             */
+            _show(config) {
+                return new Promise(resolve => {
+                    this.resolve = resolve;
+                    this.title.textContent = config.title;
+                    this.text.textContent = config.text || '';
+                    this.text.classList.toggle('hidden', !config.text);
+                    this.input.classList.toggle('hidden', !config.input);
+                    if (config.input) {
+                        this.input.value = config.defaultValue || '';
+                        this.input.placeholder = config.placeholder || '';
+                    }
+                    this.confirmBtn.textContent = config.confirmText || 'Confirm';
+                    this.confirmBtn.className = 'action-button'; // Reset classes
+                    if(config.danger) this.confirmBtn.classList.add('danger');
+                    
+                    this.backdrop.classList.remove('hidden');
+                    setTimeout(() => this.backdrop.classList.add('visible'), 10);
+
+                    this.confirmBtn.onclick = () => this._handleConfirm();
+                    this.cancelBtn.onclick = () => this.close(false);
+                    this.backdrop.onclick = (e) => { if (e.target === this.backdrop) this.close(false); };
+                });
+            }
+
+            _handleConfirm() {
+                const value = this.input.classList.contains('hidden') ? true : this.input.value;
+                this.close(value);
+            }
+
+            close(value) {
+                this.backdrop.classList.remove('visible');
+                setTimeout(() => {
+                    this.backdrop.classList.add('hidden');
+                    if (this.resolve) this.resolve(value);
+                    this.resolve = null;
+                }, 300);
+            }
+
+            /** Public method for showing a prompt with an input field. */
+            prompt(config) { return this._show({ ...config, input: true }); }
+            /** Public method for showing a confirmation dialog. */
+            confirm(config) { return this._show({ ...config, input: false }); }
+        }
+        
+        /**
+         * Manages all elements and interactions within the top toolbar.
+         * It listens for clicks and changes, then emits events for other components to act on.
+         */
+        class Toolbar extends EventEmitter {
+            constructor() {
+                super();
+                this.elements = {
+                    boardSwitcher: document.getElementById('board-switcher'), newBoardBtn: document.getElementById('new-board-btn'),
+                    deleteBoardBtn: document.getElementById('delete-board-btn'), colorPicker: document.getElementById('stroke-color'),
+                    widthSlider: document.getElementById('stroke-width'), clearLayerBtn: document.getElementById('clear-layer-btn'),
+                    undoBtn: document.getElementById('undo-btn'), redoBtn: document.getElementById('redo-btn'),
+                    toolButtons: document.querySelectorAll('.tool-button'), themeToggle: document.getElementById('theme-toggle'),
+                    exportBtn: document.getElementById('export-png'), strokeDot: document.getElementById('stroke-dot'),
+                    strokePreview: document.getElementById('stroke-preview')
+                };
+                this.glowTimeout = null;
+                this.initListeners();
+            }
+
+            /** Sets up all the click/input event listeners for the toolbar buttons and controls. */
+            initListeners() {
+                this.elements.toolButtons.forEach(b => b.addEventListener('click', () => this.emit('tool:change', b.id.replace('-tool', ''))));
+                this.elements.colorPicker.addEventListener('input', (e) => this.emit('color:change', e.target.value));
+                this.elements.widthSlider.addEventListener('input', (e) => this.emit('width:change', e.target.value));
+                this.elements.undoBtn.addEventListener('click', () => this.emit('history:undo'));
+                this.elements.redoBtn.addEventListener('click', () => this.emit('history:redo'));
+                this.elements.clearLayerBtn.addEventListener('click', () => this.emit('layer:clear'));
+                this.elements.boardSwitcher.addEventListener('change', (e) => this.emit('board:switch', e.target.value));
+                this.elements.newBoardBtn.addEventListener('click', () => this.emit('board:new'));
+                this.elements.deleteBoardBtn.addEventListener('click', () => this.emit('board:delete'));
+                this.elements.exportBtn.addEventListener('click', () => this.emit('app:export'));
+                this.elements.themeToggle.addEventListener('click', () => this.emit('theme:toggle'));
+            }
+
+            /** Enables or disables the undo/redo buttons based on the current history state. */
+            updateHistoryButtons({ canUndo, canRedo }) { this.elements.undoBtn.disabled = !canUndo; this.elements.redoBtn.disabled = !canRedo; }
+            
+            /** Fills the board dropdown with a list of boards. */
+            populateBoardSwitcher(boards, activeBoardId) {
+                this.elements.boardSwitcher.innerHTML = boards.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+                if(activeBoardId) this.elements.boardSwitcher.value = activeBoardId;
+                this.elements.deleteBoardBtn.disabled = boards.length <= 1;
+            }
+
+            /** Highlights the currently active tool button. */
+            selectTool(toolName) { this.elements.toolButtons.forEach(btn => btn.classList.toggle('active', btn.id === `${toolName}-tool`)); }
+            
+            /** Updates the stroke preview dot and triggers a glow effect. */
+            updateStrokePreview({ color, width }) {
+                this.elements.strokeDot.style.backgroundColor = color;
+                this.elements.strokeDot.style.width = `${width}px`; this.elements.strokeDot.style.height = `${width}px`;
+                this.elements.strokePreview.classList.add('glow');
+                clearTimeout(this.glowTimeout);
+                this.glowTimeout = setTimeout(() => this.elements.strokePreview.classList.remove('glow'), 1000);
+            }
+            
+            /** Updates the value of the size slider UI element. */
+            updateWidthSlider(width) {
+                this.elements.widthSlider.value = width;
+            }
+        }
+        
+        /**
+         * Manages all data related to boards, layers, and history (undo/redo).
+         * This class is the "single source of truth" for the application's state.
+         */
+        class LayerManager extends EventEmitter {
+            constructor(storage, modal) {
+                super(); this.storage = storage; this.modal = modal; this.boards = []; this.activeBoardId = null; this.activeLayerId = null;
+                this.elements = { layersList: document.getElementById('layers-list'), addLayerBtn: document.getElementById('add-layer-btn') };
+                this.init(); this.initListeners();
+            }
+
+            /** Loads data from storage or creates a new board on startup. */
+            init() {
+                this.boards = this.storage.get('whiteboards') || []; this.activeBoardId = this.storage.get('activeBoardId');
+                if (this.boards.length === 0) this.createNewBoard(`Board 1`, false); else this.migrateOldData();
+                if (!this.boards.find(b => b.id === this.activeBoardId)) this.activeBoardId = this.boards[0]?.id;
+                this.loadBoard(this.activeBoardId);
+            }
+            
+            /** Sets up event listeners for the layers panel UI. */
+            initListeners() {
+                this.elements.addLayerBtn.addEventListener('click', this.addNewLayer.bind(this));
+                this.elements.layersList.addEventListener('click', this.handleLayerClick.bind(this));
+            }
+            
+            /** Helper to migrate data from older versions of the app without a layer system. */
+            migrateOldData() {
+                let wasMigrated = false;
+                this.boards.forEach(board => {
+                    if (!board.layers) {
+                       const layer = this.createLayerObject('Layer 1', board.data);
+                       board.layers = [layer];
+                       board.activeLayerId = layer.id;
+                       delete board.data;
+                       wasMigrated = true;
+                    }
+                });
+                if(wasMigrated) this.save();
+            }
+
+            getActiveBoard = () => this.boards.find(b => b.id === this.activeBoardId);
+            getActiveLayer = () => this.getActiveBoard()?.layers.find(l => l.id === this.activeLayerId);
+            
+            /** Loads a specific board and makes it active. */
+            loadBoard(boardId) {
+                const board = this.boards.find(b => b.id === boardId);
+                if (board) { this.activeBoardId = boardId; this.activeLayerId = board.activeLayerId || board.layers[0]?.id;
+                    this.storage.set('activeBoardId', this.activeBoardId); this.emit('manager:updated'); }
+            }
+
+            async createNewBoard(name, shouldPrompt = true) {
+                const boardName = shouldPrompt ? await this.modal.prompt({title: 'New Board', defaultValue: name, placeholder: 'Enter board name'}) : name;
+                if (boardName) { const l = this.createLayerObject('Layer 1'); const b = { id: Date.now().toString(), name: boardName, layers: [l], activeLayerId: l.id };
+                    this.boards.push(b); this.loadBoard(b.id); this.save(); }
+            }
+
+            async deleteActiveBoard() {
+                if (this.boards.length <= 1) return;
+                const boardName = this.getActiveBoard().name;
+                if (await this.modal.confirm({title: `Delete "${boardName}"?`, text: 'This action cannot be undone.'})) {
+                    this.boards = this.boards.filter(b => b.id !== this.activeBoardId);
+                    this.loadBoard(this.boards[0].id); this.save();
+                }
+            }
+
+            async addNewLayer() {
+                const board = this.getActiveBoard(); if (!board) return;
+                const layerName = await this.modal.prompt({title: 'New Layer', defaultValue: `Layer ${board.layers.length + 1}`, placeholder: 'Enter layer name'});
+                if (layerName) { const newLayer = this.createLayerObject(layerName); board.layers.push(newLayer);
+                    this.activeLayerId = newLayer.id; board.activeLayerId = this.activeLayerId;
+                    this.save(); this.emit('manager:updated'); }
+            }
+            
+            /** Creates a standard layer object with an initial blank state in its history. */
+            createLayerObject(name, data = null) {
+                const initialHistory = data ? [data] : [null];
+                return { id: Date.now().toString(), name, isVisible: true, data, history: initialHistory, historyIndex: 0 };
+            }
+
+            /** Handles clicks on the layer list (select, toggle visibility, delete). */
+            handleLayerClick(e) {
+                const layerItem = e.target.closest('.layer-item'); if (!layerItem) return;
+                const layerId = layerItem.dataset.id; const board = this.getActiveBoard(); const layer = board.layers.find(l => l.id === layerId);
+                if (e.target.closest('.layer-visibility')) layer.isVisible = !layer.isVisible;
+                else if (e.target.closest('.delete-layer-btn')) this.deleteLayer(layerId);
+                else { this.activeLayerId = layerId; board.activeLayerId = layerId; }
+                this.save(); this.emit('manager:updated');
+            }
+
+            async deleteLayer(layerId) {
+                const board = this.getActiveBoard(); if (board.layers.length <= 1) { this.modal.confirm({title: 'Cannot Delete', text: 'You cannot delete the last layer.', confirmText: 'OK'}); return; }
+                const layer = board.layers.find(l => l.id === layerId);
+                if (await this.modal.confirm({title: `Delete layer "${layer.name}"?`})) {
+                    board.layers = board.layers.filter(l => l.id !== layerId);
+                    if (this.activeLayerId === layerId) { this.activeLayerId = board.layers[board.layers.length - 1].id; board.activeLayerId = this.activeLayerId; }
+                    this.save(); this.emit('manager:updated');
+                }
+            }
+
+            /** Adds a new state to the active layer's history stack. */
+            updateActiveLayerData(dataUrl) {
+                const layer = this.getActiveLayer(); if (!layer) return;
+                if (layer.historyIndex < layer.history.length - 1) layer.history.splice(layer.historyIndex + 1);
+                layer.history.push(dataUrl); layer.historyIndex++; layer.data = dataUrl;
+                this.save(); this.emit('manager:updated', false);
+            }
+
+            /** Reverts the active layer to the previous state in its history. */
+            undo() {
+                const layer = this.getActiveLayer(); if (layer && layer.historyIndex > 0) {
+                    layer.historyIndex--; layer.data = layer.history[layer.historyIndex];
+                    this.save(); this.emit('manager:updated');
+                }
+            }
+            
+            /** Moves forward in the active layer's history. */
+            redo() {
+                const layer = this.getActiveLayer(); if (layer && layer.historyIndex < layer.history.length - 1) {
+                    layer.historyIndex++; layer.data = layer.history[layer.historyIndex];
+                    this.save(); this.emit('manager:updated');
+                }
+            }
+
+            async clearActiveLayer() {
+                const layer = this.getActiveLayer();
+                if (layer && await this.modal.confirm({title: `Clear layer "${layer.name}"?`})) {
+                    layer.data = null; layer.history = [null]; layer.historyIndex = 0;
+                    this.save(); this.emit('manager:updated');
+                }
+            }
+
+            /** Renders the layer list UI. */
+            renderUI() {
+                const board = this.getActiveBoard(); if (!board) return;
+                this.elements.layersList.innerHTML = '';
+                board.layers.slice().reverse().forEach(layer => {
+                    const li = document.createElement('li');
+                    li.className = `layer-item ${layer.id === this.activeLayerId ? 'active' : ''}`;
+                    li.dataset.id = layer.id;
+                    li.innerHTML = `<span class="layer-name">${layer.name}</span>
+                        <button class="layer-visibility" title="Toggle Visibility">${layer.isVisible ? '👁️' : '🙈'}</button>
+                        <button class="delete-layer-btn" title="Delete Layer">🗑️</button>`;
+                    this.elements.layersList.appendChild(li);
+                });
+            }
+            save = () => this.storage.set('whiteboards', this.boards);
+        }
+
+        /**
+         * Manages all canvas drawing logic using a high-performance multi-buffer system.
+         *
+         * HOW IT WORKS FOR SMOOTH DRAWING:
+         * 1. `baseCanvas`: Holds an image of all layers BELOW the active one.
+         * 2. `activeLayerCanvas`: Holds the current saved state of the ACTIVE layer.
+         * 3. `tempCanvas`: When you draw, the NEW stroke is drawn onto this temporary canvas.
+         * 4. `updateLivePreview`: On every mouse move, the visible canvas is cleared and then
+         * draws the `baseCanvas`, `activeLayerCanvas`, and finally the `tempCanvas` on top.
+         * This is extremely fast and creates a smooth, real-time preview.
+         * 5. `commitStroke`: When you release the mouse, the stroke on `tempCanvas` is permanently
+         * "burned" onto the `activeLayerCanvas`, which is then saved.
+         */
+        class WhiteboardCanvas {
+            constructor(layerManager) {
+                this.layerManager = layerManager;
+                this.canvas = document.getElementById('whiteboard-canvas'); this.ctx = this.canvas.getContext('2d');
+                this.baseCanvas = document.createElement('canvas'); this.baseCtx = this.baseCanvas.getContext('2d');
+                this.activeLayerCanvas = document.createElement('canvas'); this.activeLayerCtx = this.activeLayerCanvas.getContext('2d');
+                this.tempCanvas = document.createElement('canvas'); this.tempCtx = this.tempCanvas.getContext('2d');
+                this.isDrawing = false; 
+                this.state = { 
+                    tool: 'pencil', 
+                    color: '#000000', 
+                    penWidth: 5,
+                    eraserWidth: 30 
+                };
+                this.lastPoint = { x: 0, y: 0 }; 
+                this.initListeners();
+            }
+
+            /** Sets up all mouse and touch event listeners for the canvas. */
+            initListeners() {
+                const ev = { start: ['mousedown', 'touchstart'], move: ['mousemove', 'touchmove'], stop: ['mouseup', 'mouseout', 'touchend', 'touchcancel'] };
+                ev.start.forEach(e => this.canvas.addEventListener(e, this.startDrawing.bind(this)));
+                ev.move.forEach(e => this.canvas.addEventListener(e, this.draw.bind(this), { passive: false }));
+                ev.stop.forEach(e => this.canvas.addEventListener(e, this.stopDrawing.bind(this)));
+            }
+
+            /** Sets the current tool and updates the cursor style. */
+            setTool(tool) {
+                this.state.tool = tool; 
+                this.canvas.className = '';
+                if (['pencil', 'ink-pen', 'eraser', 'rectangle', 'circle', 'line'].includes(tool)) {
+                    this.canvas.classList.add(`cursor-${tool}`);
+                }
+            }
+
+            /** Gets the current stroke width based on whether the eraser is active. */
+            getWidth() {
+                return this.state.tool === 'eraser' ? this.state.eraserWidth : this.state.penWidth;
+            }
+
+            /** Sets the stroke width for the current tool type (pen or eraser). */
+            setWidth(width) {
+                const w = parseInt(width, 10);
+                if (this.state.tool === 'eraser') {
+                    this.state.eraserWidth = w;
+                } else {
+                    this.state.penWidth = w;
+                }
+            }
+
+            /** Gets the correct mouse/touch coordinates relative to the canvas. */
+            getEventCoords(e) {
+                const r = this.canvas.getBoundingClientRect(); 
+                const x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; 
+                const y = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
+                return { x, y };
+            }
+
+            /** Called when the user starts drawing (mouse down or touch start). */
+            async startDrawing(e) {
+                e.preventDefault(); 
+                this.isDrawing = true;
+                const { x, y } = this.getEventCoords(e);
+                this.state.startX = x; 
+                this.state.startY = y; 
+                this.lastPoint = { x, y };
+                
+                // Pre-render the background canvases for smooth drawing.
+                await this.prepareBuffers();
+
+                // Configure the context for the new stroke on the temporary canvas.
+                this.tempCtx.strokeStyle = this.state.color;
+                this.tempCtx.lineWidth = this.getWidth();
+                this.tempCtx.lineCap = 'round';
+                this.tempCtx.lineJoin = 'round';
+                this.tempCtx.beginPath();
+                this.tempCtx.moveTo(x, y);
+            }
+            
+            /** Called continuously as the user moves the mouse/finger. */
+            draw(e) {
+                if (!this.isDrawing) return; e.preventDefault();
+                
+                // Use requestAnimationFrame to ensure drawing is smooth and synchronized with the browser's repaint cycle.
+                window.requestAnimationFrame(() => {
+                    const { x, y } = this.getEventCoords(e);
+                    this.tempCtx.strokeStyle = (this.state.tool === 'eraser') ? '#000000' : this.state.color;
+                    this.tempCtx.lineWidth = this.getWidth();
+                    
+                    // For shapes, we must clear the temp canvas on each frame to redraw the shape from scratch.
+                    if (['rectangle', 'circle', 'line'].includes(this.state.tool)) {
+                        this.tempCtx.clearRect(0, 0, this.tempCanvas.width, this.tempCanvas.height);
+                    }
+                    
+                    // Draw the appropriate tool stroke/shape on the temporary canvas.
+                    switch(this.state.tool) {
+                        case 'pencil':
+                        case 'eraser':
+                            // For continuous lines, we start a new path for each segment to keep it performant.
+                            this.tempCtx.beginPath();
+                            this.tempCtx.moveTo(this.lastPoint.x, this.lastPoint.y);
+                            this.tempCtx.lineTo(x, y);
+                            this.tempCtx.stroke();
+                            break;
+                        case 'ink-pen': 
+                            this.drawInkPen(x, y); 
+                            break;
+                        case 'rectangle': 
+                            this.tempCtx.beginPath();
+                            this.tempCtx.strokeRect(this.state.startX, this.state.startY, x - this.state.startX, y - this.state.startY); 
+                            break;
+                        case 'circle': 
+                            this.tempCtx.beginPath();
+                            this.tempCtx.arc(this.state.startX, this.state.startY, Math.hypot(x - this.state.startX, y - this.state.startY), 0, 2 * Math.PI); 
+                            this.tempCtx.stroke(); 
+                            break;
+                        case 'line': 
+                            this.tempCtx.beginPath();
+                            this.tempCtx.moveTo(this.state.startX, this.state.startY);
+                            this.tempCtx.lineTo(x, y); 
+                            this.tempCtx.stroke(); 
+                            break;
+                    }
+                    this.lastPoint = { x, y }; // Update the last point for the next segment.
+                    this.updateLivePreview(); // Refresh the visible canvas.
+                });
+            }
+
+            /** Special drawing logic for the ink pen to simulate pressure sensitivity. */
+            drawInkPen(x, y) {
+                const dist = Math.hypot(x - this.lastPoint.x, y - this.lastPoint.y);
+                const maxStrokeWidth = this.getWidth();
+                // Faster movement = thinner line.
+                const newWidth = Math.max(maxStrokeWidth / 4, maxStrokeWidth - dist / 2);
+                // Smooth the width change.
+                this.tempCtx.lineWidth = (this.tempCtx.lineWidth * 0.8) + (newWidth * 0.2);
+                this.tempCtx.beginPath();
+                this.tempCtx.moveTo(this.lastPoint.x, this.lastPoint.y);
+                this.tempCtx.lineTo(x, y);
+                this.tempCtx.stroke();
+            }
+
+            /** Called when the user stops drawing (mouse up or touch end). */
+            stopDrawing() { if (this.isDrawing) { this.isDrawing = false; this.commitStroke(); } }
+
+            /** Pre-renders the non-changing parts of the image to hidden canvases for performance. */
+            async prepareBuffers() {
+                const board = this.layerManager.getActiveBoard(); if (!board) return;
+                const activeLayer = this.layerManager.getActiveLayer(); const activeIndex = board.layers.findIndex(l => l.id === activeLayer.id);
+                
+                // 1. Draw all layers *below* the active one onto the baseCanvas.
+                this.baseCtx.clearRect(0, 0, this.baseCanvas.width, this.baseCanvas.height);
+                for (let i = 0; i < activeIndex; i++) if (board.layers[i].isVisible && board.layers[i].data) await this.drawImageToContext(board.layers[i].data, this.baseCtx);
+                
+                // 2. Draw the current state of the active layer onto its own canvas.
+                this.activeLayerCtx.clearRect(0, 0, this.activeLayerCanvas.width, this.activeLayerCanvas.height);
+                if (activeLayer.data) await this.drawImageToContext(activeLayer.data, this.activeLayerCtx);
+                
+                // 3. Clear the temporary canvas for the new stroke.
+                this.tempCtx.clearRect(0, 0, this.tempCanvas.width, this.tempCanvas.height);
+            }
+
+            /** Updates the visible canvas with the combined image from the buffers. */
+            updateLivePreview() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.ctx.drawImage(this.baseCanvas, 0, 0); // Draw background layers
+                this.ctx.drawImage(this.activeLayerCanvas, 0, 0); // Draw current active layer
+                
+                // Set the correct "blending mode" for the new stroke (erase or draw).
+                this.ctx.globalCompositeOperation = (this.state.tool === 'eraser') ? 'destination-out' : 'source-over';
+                this.ctx.drawImage(this.tempCanvas, 0, 0); // Draw the new stroke on top
+                
+                // Reset blending mode to default.
+                this.ctx.globalCompositeOperation = 'source-over';
+            }
+
+            /** "Burns" the stroke from the temp canvas onto the active layer canvas and saves it. */
+            commitStroke() {
+                this.activeLayerCtx.globalCompositeOperation = (this.state.tool === 'eraser') ? 'destination-out' : 'source-over';
+                this.activeLayerCtx.drawImage(this.tempCanvas, 0, 0);
+                this.activeLayerCtx.globalCompositeOperation = 'source-over';
+                
+                this.layerManager.updateActiveLayerData(this.activeLayerCanvas.toDataURL());
+            }
+
+            /** Renders the final, combined image of all visible layers. Used for initial load and resizing. */
+            async render() {
+                const board = this.layerManager.getActiveBoard(); if (!board) return;
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                for (const layer of board.layers) if (layer.isVisible && layer.data) await this.drawImageToContext(layer.data, this.ctx);
+            }
+
+            /** Helper function to draw an image from a data URL onto a canvas context. */
+            drawImageToContext = (dataUrl, context) => new Promise(res => { const i = new Image(); i.onload = () => { context.drawImage(i, 0, 0); res(); }; i.onerror = res; i.src = dataUrl; });
+
+            /** Resizes all canvases to fit the container and re-renders the content. */
+            resize() {
+                const W = this.canvas.parentElement.parentElement.clientWidth, H = Math.max(400, window.innerHeight - document.querySelector('.toolbar').offsetHeight - 80);
+                this.canvas.width = this.baseCanvas.width = this.activeLayerCanvas.width = this.tempCanvas.width = W;
+                this.canvas.height = this.baseCanvas.height = this.activeLayerCanvas.height = this.tempCanvas.height = H;
+                this.render();
+            }
+        }
+        
+        // --- MAIN APP CLASS ---
+
+        /**
+         * The main controller. It initializes all components and connects them
+         * using the event system, acting as the central hub of the application.
+         */
+        class App {
+            constructor() {
+                this.storage = new Storage(); this.modal = new Modal(); this.toolbar = new Toolbar();
+                this.layerManager = new LayerManager(this.storage, this.modal);
+                this.canvas = new WhiteboardCanvas(this.layerManager);
+                this.init(); this.connectComponents();
+            }
+
+            /** Performs initial setup on page load. */
+            init() {
+                this.setTheme(this.storage.get('whiteboardTheme') || 'light'); this.canvas.resize();
+                this.updateUI(true); 
+                this.toolbar.updateStrokePreview({ color: this.canvas.state.color, width: this.canvas.getWidth() });
+            }
+
+            /** "Wires up" all the components by listening for and reacting to events. */
+            connectComponents() {
+                this.toolbar.on('tool:change', t => { 
+                    this.canvas.setTool(t); 
+                    this.toolbar.selectTool(t);
+                    const newWidth = this.canvas.getWidth();
+                    this.toolbar.updateWidthSlider(newWidth);
+                    this.toolbar.updateStrokePreview({ color: this.canvas.state.color, width: newWidth });
+                });
+                this.toolbar.on('color:change', c => { 
+                    this.canvas.state.color = c; 
+                    this.toolbar.updateStrokePreview({ color: c, width: this.canvas.getWidth() }); 
+                });
+                this.toolbar.on('width:change', w => { 
+                    this.canvas.setWidth(w); 
+                    this.toolbar.updateStrokePreview({ color: this.canvas.state.color, width: w }); 
+                });
+                this.toolbar.on('history:undo', () => this.layerManager.undo());
+                this.toolbar.on('history:redo', () => this.layerManager.redo());
+                this.toolbar.on('layer:clear', () => this.layerManager.clearActiveLayer());
+                this.toolbar.on('board:switch', id => this.layerManager.loadBoard(id));
+                this.toolbar.on('board:new', () => this.layerManager.createNewBoard(`Board ${this.layerManager.boards.length + 1}`));
+                this.toolbar.on('board:delete', () => this.layerManager.deleteActiveBoard());
+                this.toolbar.on('app:export', this.exportAsPNG.bind(this));
+                this.toolbar.on('theme:toggle', () => this.setTheme(document.body.classList.contains('dark-mode') ? 'light' : 'dark'));
+                this.layerManager.on('manager:updated', (shouldRender = true) => this.updateUI(shouldRender));
+                window.addEventListener('resize', () => this.canvas.resize());
+                window.addEventListener('keydown', this.handleKeyPress.bind(this));
+            }
+
+            /** A central function to refresh all parts of the UI that depend on the app's state. */
+            updateUI(shouldRender = true) {
+                if (shouldRender) this.canvas.render();
+                this.layerManager.renderUI();
+                this.toolbar.populateBoardSwitcher(this.layerManager.boards, this.layerManager.activeBoardId);
+                const activeLayer = this.layerManager.getActiveLayer();
+                this.toolbar.updateHistoryButtons({
+                    canUndo: activeLayer && activeLayer.historyIndex > 0,
+                    canRedo: activeLayer && activeLayer.historyIndex < activeLayer.history.length - 1,
+                });
+            }
+
+            /** Sets the color theme for the entire app. */
+            setTheme(theme) { this.storage.set('whiteboardTheme', theme); document.body.classList.toggle('dark-mode', theme === 'dark'); }
+            
+            /** Exports the current canvas view as a PNG file. */
+            async exportAsPNG() {
+                const c = document.createElement('canvas'), ctx = c.getContext('2d');
+                c.width = this.canvas.canvas.width; c.height = this.canvas.canvas.height;
+                ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--canvas-bg').trim(); ctx.fillRect(0, 0, c.width, c.height);
+                const board = this.layerManager.getActiveBoard(); if (!board) return;
+                for (const l of board.layers.filter(l => l.isVisible)) if (l.data) await this.canvas.drawImageToContext(l.data, ctx);
+                const link = document.createElement('a'); link.download = `${board.name.replace(/\s+/g, '_')}-export.png`;
+                link.href = c.toDataURL('image/png'); link.click();
+            }
+
+            /** Handles global keyboard shortcuts. */
+            handleKeyPress(e) {
+                if (document.querySelector('.modal-backdrop.visible') || e.target.matches('input, textarea')) return;
+                if (e.ctrlKey || e.metaKey) {
+                    if (e.key.toLowerCase() === 'z') { e.preventDefault(); this.layerManager.undo(); }
+                    if (e.key.toLowerCase() === 'y') { e.preventDefault(); this.layerManager.redo(); }
+                } else {
+                    const toolMap = { p: 'pencil', i: 'ink-pen', e: 'eraser', r: 'rectangle', c: 'circle', l: 'line' };
+                    if (toolMap[e.key.toLowerCase()]) this.toolbar.emit('tool:change', toolMap[e.key.toLowerCase()]);
+                }
+            }
+        }
+        
+        // This line waits for the entire HTML document to be loaded before starting the app.
+        document.addEventListener('DOMContentLoaded', () => { new App(); });
+    </script>
+</body>
+</html>
